@@ -12,7 +12,10 @@ import subprocess
 import urllib.parse
 import urllib.request
 from openpyxl import load_workbook
+from runtime_mysql_identity import child_container
 from runtime_client import RuntimeClient
+
+MYSQL_CONTAINER = child_container()
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--base-state', required=True)
@@ -46,7 +49,7 @@ def remember(key, create):
     return s[key]
 
 def sql(text):
-    return subprocess.check_output(['docker', 'exec', '-i', 'codex-ruoyi-mysql', 'mysql',
+    return subprocess.check_output(['docker', 'exec', '-i', MYSQL_CONTAINER, 'mysql',
         '--default-character-set=utf8mb4', '--batch', '--skip-column-names', a.database],
         input=text, text=True)
 

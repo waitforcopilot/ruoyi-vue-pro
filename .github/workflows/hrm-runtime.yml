@@ -55,16 +55,24 @@ jobs:
           python-version: '3.12'
       - name: Start isolated MySQL and Redis
         run: |
-          docker run -d --name codex-ruoyi-mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -p 127.0.0.1:13306:3306 mysql:8.0
+          if ! command -v mysql >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y default-mysql-client
+          fi
+          mysql --version
+          mysql_id="$(docker run -d --name codex-ruoyi-mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -p 127.0.0.1:13306:3306 mysql:8.0)"
+          [[ "$mysql_id" =~ ^[0-9a-f]{64}$ ]]
+          echo "HRM_GATE_MYSQL_CONTAINER_ID=$mysql_id" >> "$GITHUB_ENV"
           docker run -d --name codex-ruoyi-redis -p 127.0.0.1:16380:6379 redis:7-alpine
           for attempt in $(seq 1 60); do
-            if docker exec codex-ruoyi-mysql mysqladmin ping --silent; then exit 0; fi
+            if docker exec "$mysql_id" mysqladmin ping --silent &&
+               HRM_GATE_MYSQL_CONTAINER_ID="$mysql_id" PYTHONPATH=scripts/hrm python -c "import os; from runtime_mysql_identity import verify; verify(os.environ['HRM_GATE_MYSQL_CONTAINER_ID'], 13306)" 2>/dev/null; then exit 0; fi
             sleep 1
           done
           exit 1
       - name: Run real Mapper transaction and tenant-lock tests
         run: |
-          docker exec codex-ruoyi-mysql mysql -e 'CREATE DATABASE hrm_remediation_lock;'
+          PYTHONPATH=scripts/hrm python -c "import os; from runtime_mysql_identity import verify; verify(os.environ['HRM_GATE_MYSQL_CONTAINER_ID'], 13306)"
+          docker exec "$HRM_GATE_MYSQL_CONTAINER_ID" mysql -e 'CREATE DATABASE hrm_remediation_lock;'
           HRM_MYSQL_TEST_URL='jdbc:mysql://127.0.0.1:13306/hrm_remediation_lock?useSSL=false&allowPublicKeyRetrieval=true' \
           mvn -B -ntp -s .github/maven-settings.xml -pl yudao-framework/yudao-spring-boot-starter-mybatis -am test \
             -Dtest=LockingSelectInnerInterceptorTest,LockingSelectMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
@@ -80,8 +88,8 @@ jobs:
           python -m pip install -r scripts/hrm/requirements-runtime.txt
           python -m playwright install --with-deps chromium
           python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print('HRM_CHROMIUM_PATH='+p.chromium.executable_path)" >> "$GITHUB_ENV"
-      - name: Fresh database and full payroll runtime gate
-        run: python scripts/hrm/runtime_gate.py --database hrm_remediation_ci --ui-dir /tmp/hrm-runtime-ui --output-dir /tmp/hrm-runtime-evidence
+      - name: Fresh database and legacy payroll runtime gate (8 browser invocations)
+        run: python scripts/hrm/runtime_gate.py --mysql-container-id "$HRM_GATE_MYSQL_CONTAINER_ID" --database hrm_remediation_ci --ui-dir /tmp/hrm-runtime-ui --output-dir /tmp/hrm-runtime-evidence
       - name: Upload sanitized runtime evidence
         if: always()
         uses: actions/upload-artifact@v4

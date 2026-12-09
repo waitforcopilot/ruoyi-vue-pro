@@ -5,7 +5,10 @@ import datetime
 import json
 from pathlib import Path
 import subprocess
+from runtime_mysql_identity import child_container
 from runtime_client import RuntimeClient
+
+MYSQL_CONTAINER = child_container()
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--state-file', required=True)
@@ -28,7 +31,7 @@ if args.prepare_fixtures and 'scopeEmployeeIds' not in s:
                  f"VALUES('隔离范围员工103','ACCEPT_SCOPE_103',{int(s['browserUserId'])},103,1,1,1,'{year}-01-01','验收岗位','验收城市','虚构隔离夹具',1),"
                  f"('隔离范围员工104','ACCEPT_SCOPE_104',{int(s['readerId'])},104,1,1,1,'{year}-01-01','验收岗位','验收城市','虚构隔离夹具',1); "
                  "SELECT id FROM hrm_employee WHERE job_number IN ('ACCEPT_SCOPE_103','ACCEPT_SCOPE_104') ORDER BY dept_id;")
-    rows = subprocess.check_output(['docker', 'exec', '-i', 'codex-ruoyi-mysql', 'mysql', '--default-character-set=utf8mb4', '--batch', '--skip-column-names', args.database], input=statement, text=True)
+    rows = subprocess.check_output(['docker', 'exec', '-i', MYSQL_CONTAINER, 'mysql', '--default-character-set=utf8mb4', '--batch', '--skip-column-names', args.database], input=statement, text=True)
     s['scopeEmployeeIds'] = [int(row) for row in rows.splitlines()]
     c.save()
     for employee, dept in zip(s['scopeEmployeeIds'], [103, 104]):

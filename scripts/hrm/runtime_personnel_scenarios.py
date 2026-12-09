@@ -10,7 +10,10 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+from runtime_mysql_identity import child_container
 from runtime_client import RuntimeClient
+
+MYSQL_CONTAINER = child_container()
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--base-state',required=True)
@@ -71,7 +74,7 @@ if 'scopeEmployeeIds' not in s:
              f"('隔离月中转正员工','ACCEPT_SCENE_REGULAR',{int(s['readerId'])},104,1,1,1,'{start}','{mid}','验收岗位','验收城市','虚构三类人员',1),"
              f"('隔离月中入职员工','ACCEPT_SCENE_ENTRY',NULL,104,1,1,1,'{mid}','{mid}','验收岗位','验收城市','虚构三类人员',1);"
              "SELECT id FROM hrm_employee WHERE job_number IN ('ACCEPT_SCENE_STANDARD','ACCEPT_SCENE_REGULAR','ACCEPT_SCENE_ENTRY') ORDER BY id;")
-    result=subprocess.check_output(['docker','exec','-i','codex-ruoyi-mysql','mysql','--default-character-set=utf8mb4','--batch','--skip-column-names',a.database],input=sql,text=True)
+    result=subprocess.check_output(['docker','exec','-i',MYSQL_CONTAINER,'mysql','--default-character-set=utf8mb4','--batch','--skip-column-names',a.database],input=sql,text=True)
     s['scopeEmployeeIds']=[int(row) for row in result.splitlines()];c.save()
 ids=s['scopeEmployeeIds']
 assert len(ids)==(1 if historical else 3)
